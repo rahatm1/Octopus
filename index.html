@@ -522,6 +522,7 @@
   let recognition = null;
   let listening = false;
   let finalTranscript = '';
+  let lastHeard = '';
 
   function buildRecognition() {
     const r = new SpeechRecognition();
@@ -539,6 +540,7 @@
       }
       const shown = (finalTranscript + ' ' + interim).trim();
       if (shown) {
+        lastHeard = shown;
         caption.textContent = shown;
         caption.classList.add('show');
       }
@@ -566,6 +568,7 @@
   function startListening() {
     if (!SpeechRecognition) return;
     finalTranscript = '';
+    lastHeard = '';
     caption.textContent = '';
     caption.classList.remove('show');
     recognition = buildRecognition();
@@ -588,8 +591,9 @@
     stopTalkingMouth(false);
     setExpression('normal');
 
-    if (shouldSpeak && finalTranscript.trim()) {
-      speakBack(finalTranscript.trim());
+    const toSpeak = (finalTranscript.trim() || lastHeard.trim());
+    if (shouldSpeak && toSpeak) {
+      speakBack(toSpeak);
     } else if (shouldSpeak) {
       hint.textContent = "I didn't hear anything — tap and try again!";
     }
@@ -598,24 +602,34 @@
   function speakBack(text) {
     if (!synth) return;
     synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.pitch = parseFloat(pitchSlider.value);
-    utter.rate = 1.05;
-    utter.volume = 1;
-
-    const voices = synth.getVoices();
-    const preferred = voices.find(v => /en/i.test(v.lang)) || voices[0];
-    if (preferred) utter.voice = preferred;
 
     hint.textContent = "Here it comes! 🐙";
     setExpression('happy');
-    utter.onstart = () => { startTalkingMouth(); };
-    utter.onend = () => {
-      stopTalkingMouth(true);
-      hint.textContent = "Tap once to talk. Tap again to stop & hear Inkwell repeat it.";
-      setTimeout(() => { setExpression('normal'); caption.classList.remove('show'); }, 1200);
-    };
-    synth.speak(utter);
+
+    // iOS Safari can silently drop speak() if called synchronously right after
+    // cancel() — a short delay makes it reliable.
+    setTimeout(() => {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.pitch = parseFloat(pitchSlider.value);
+      utter.rate = 1.05;
+      utter.volume = 1;
+
+      const voices = synth.getVoices();
+      const preferred = voices.find(v => /en/i.test(v.lang)) || voices[0];
+      if (preferred) utter.voice = preferred;
+
+      utter.onstart = () => { startTalkingMouth(); };
+      utter.onend = () => {
+        stopTalkingMouth(true);
+        hint.textContent = "Tap once to talk. Tap again to stop & hear Inkwell repeat it.";
+        setTimeout(() => { setExpression('normal'); caption.classList.remove('show'); }, 1200);
+      };
+      utter.onerror = () => {
+        stopTalkingMouth(true);
+        hint.textContent = "Hmm, couldn't speak that — give it another tap!";
+      };
+      synth.speak(utter);
+    }, 120);
   }
 
   micBtn.addEventListener('click', () => {
