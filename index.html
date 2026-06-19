@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inkwell the Talking Octopus</title>
+<style>
+  :root {
+    --deep: #0b2942;
+    --deep2: #103a5c;
+    --ink-body: #6e3b8f;
+    --ink-shade: #56307a;
+    --ink-light: #9a5fc4;
+    --suction: #e9b8e0;
+    --kelp: #1f6b5c;
+    --kelp-light: #2e9683;
+    --sand: #f2d9a8;
+    --bubble: rgba(255,255,255,0.35);
+    --coral: #ff6f59;
+    --ui-text: #eaf4ff;
+    font-family: 'Baloo 2', system-ui, sans-serif;
+  }
+
+  @font-face {
+    font-family: 'Baloo 2';
+    src: local('Baloo 2');
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(ellipse at top, var(--deep2), var(--deep) 70%);
+    font-family: 'Baloo 2', 'Trebuchet MS', system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #scene {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto 1fr auto auto;
+    align-items: center;
+    justify-items: center;
+    overflow: hidden;
+  }
+
+  /* ---------- Light shafts & bubbles ---------- */
+  .shaft {
+    position: absolute;
+    top: -10%;
+    width: 18vw;
+    height: 130%;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.10), rgba(255,255,255,0));
+    transform: skewX(-8deg);
+    pointer-events: none;
+  }
+  .shaft.s1 { left: 5%; opacity: .5; }
+  .shaft.s2 { left: 40%; opacity: .35; width: 12vw; }
+  .shaft.s3 { left: 75%; opacity: .45; width: 15vw; }
+
+  .bubbles {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .bubble {
+    position: absolute;
+    bottom: -40px;
+    border-radius: 50%;
+    background: var(--bubble);
+    box-shadow: inset 0 0 6px rgba(255,255,255,0.5);
+    animation: rise linear infinite;
+  }
+  @keyframes rise {
+    0%   { transform: translateY(0) translateX(0); opacity: 0; }
+    10%  { opacity: .8; }
+    100% { transform: translateY(-115vh) translateX(var(--drift, 20px)); opacity: 0; }
+  }
+
+  .sandfloor {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 6vh;
+    background: linear-gradient(to bottom, var(--sand), #d9b87c);
+    border-top: 3px solid rgba(0,0,0,0.08);
+  }
+
+  /* ---------- Title ---------- */
+  #title-wrap {
+    grid-row: 1;
+    padding-top: max(2vh, 10px);
+    text-align: center;
+    z-index: 5;
+    pointer-events: none;
+  }
+  #title-wrap h1 {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: 26px;
+    letter-spacing: 0.5px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.4);
+  }
+  #title-wrap p {
+    margin: 4px 0 0;
+    color: rgba(234,244,255,0.7);
+    font-size: 13px;
+  }
+
+  /* ---------- Octopus ---------- */
+  #octo-stage {
+    grid-row: 2;
+    position: relative;
+    z-index: 3;
+    width: min(58vw, 220px);
+    align-self: center;
+    transform-origin: bottom center;
+  }
+
+  #octopus {
+    width: 100%;
+    display: block;
+    filter: drop-shadow(0 18px 24px rgba(0,0,0,0.35));
+  }
+
+  .tentacle {
+    transform-origin: top center;
+    animation: sway var(--dur, 3.2s) ease-in-out infinite;
+    animation-delay: var(--delay, 0s);
+  }
+  @keyframes sway {
+    0%, 100% { transform: rotate(var(--a1, -6deg)); }
+    50%      { transform: rotate(var(--a2, 6deg)); }
+  }
+
+  #body-group {
+    transform-origin: 50% 70%;
+  }
+  .bob #body-group {
+    animation: bob 2.6s ease-in-out infinite;
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+  }
+
+  .blink {
+    animation: blink 4.4s ease-in-out infinite;
+    transform-origin: center;
+  }
+  @keyframes blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    95%           { transform: scaleY(0.08); }
+  }
+
+  #mouth {
+    transform-origin: 50% 50%;
+    transition: d 0.05s linear;
+  }
+
+  /* talking mouth animation states applied via JS by swapping path 'd' */
+
+  .eyebrow-l, .eyebrow-r { transition: transform 0.15s ease; }
+
+  /* ---------- Controls ---------- */
+  #controls {
+    grid-row: 4;
+    width: 100%;
+    padding-bottom: max(2.5vh, 14px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    z-index: 6;
+  }
+
+  #type-row {
+    grid-row: 3;
+    width: min(86vw, 380px);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    z-index: 6;
+  }
+  #type-input {
+    flex: 1;
+    border: none;
+    border-radius: 22px;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+    background: rgba(255,255,255,0.95);
+    color: #1c1c2e;
+  }
+  #say-btn {
+    border: none;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    background: var(--coral);
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #c8472f;
+  }
+  #say-btn:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #c8472f;
+  }
+
+  #mic-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: none;
+    background: radial-gradient(circle at 35% 30%, #ff8a73, var(--coral));
+    box-shadow: 0 6px 0 #c8472f, 0 10px 14px rgba(0,0,0,0.4);
+    color: white;
+    font-size: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+    position: relative;
+  }
+  #mic-btn:active {
+    transform: translateY(5px);
+    box-shadow: 0 1px 0 #c8472f, 0 4px 8px rgba(0,0,0,0.4);
+  }
+  #mic-btn.recording {
+    background: radial-gradient(circle at 35% 30%, #6fe3c4, var(--kelp-light));
+    box-shadow: 0 6px 0 #1c7a64, 0 10px 14px rgba(0,0,0,0.4);
+    animation: pulse 1s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 6px 0 #1c7a64, 0 10px 14px rgba(0,0,0,0.4), 0 0 0 0 rgba(111,227,196,0.6); }
+    50%      { box-shadow: 0 6px 0 #1c7a64, 0 10px 14px rgba(0,0,0,0.4), 0 0 0 12px rgba(111,227,196,0); }
+  }
+
+  #hint {
+    color: rgba(234,244,255,0.75);
+    font-size: 13px;
+    min-height: 18px;
+    text-align: center;
+    max-width: 80vw;
+  }
+
+  #caption {
+    position: absolute;
+    top: 14%;
+    left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    max-width: min(86vw, 380px);
+    background: rgba(255,255,255,0.94);
+    border-radius: 18px;
+    padding: 10px 16px;
+    font-size: 14px;
+    color: #1c1c2e;
+    text-align: center;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+    opacity: 0;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    z-index: 7;
+  }
+  #caption::after {
+    content: "";
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 8px 8px 0 8px;
+    border-style: solid;
+    border-color: rgba(255,255,255,0.94) transparent transparent transparent;
+  }
+  #caption.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* pitch control */
+  #pitch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(234,244,255,0.75);
+    font-size: 12px;
+  }
+  #pitch-row input[type="range"] {
+    width: 130px;
+    accent-color: var(--coral);
+  }
+
+  #unsupported {
+    position: absolute;
+    inset: 0;
+    background: rgba(11,41,66,0.96);
+    color: var(--ui-text);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 30px;
+    z-index: 20;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tentacle, .bob #body-group, .blink, .bubble { animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="scene">
+  <div class="shaft s1"></div>
+  <div class="shaft s2"></div>
+  <div class="shaft s3"></div>
+  <div class="bubbles" id="bubbles"></div>
+
+  <div id="title-wrap">
+    <h1>🐙 Inkwell</h1>
+    <p>Tap the shell, say something, hear it echo back</p>
+  </div>
+
+  <div id="caption"></div>
+
+  <div id="octo-stage" class="bob">
+    <svg id="octopus" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="bodyGrad" cx="35%" cy="30%" r="75%">
+          <stop offset="0%" stop-color="#b27ad6"/>
+          <stop offset="60%" stop-color="var(--ink-body)"/>
+          <stop offset="100%" stop-color="var(--ink-shade)"/>
+        </radialGradient>
+        <radialGradient id="cheekGrad" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff9fb0" stop-opacity="0.85"/>
+          <stop offset="100%" stop-color="#ff9fb0" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- Tentacles (behind body) -->
+      <g id="tentacles">
+        <path class="tentacle" style="--dur:3.4s; --delay:0s; --a1:-10deg; --a2:4deg;" d="M120,190 C95,215 80,235 90,265 C95,280 110,288 120,278" fill="var(--ink-shade)"/>
+        <path class="tentacle" style="--dur:3s; --delay:.3s; --a1:-6deg; --a2:8deg;" d="M150,200 C140,230 140,255 150,278 C155,288 168,288 170,275" fill="var(--ink-body)"/>
+        <path class="tentacle" style="--dur:3.6s; --delay:.15s; --a1:-4deg; --a2:10deg;" d="M178,196 C195,222 208,245 200,270 C196,282 182,286 175,275" fill="var(--ink-shade)"/>
+        <path class="tentacle" style="--dur:3.2s; --delay:.45s; --a1:-12deg; --a2:3deg;" d="M100,185 C70,200 50,222 55,250 C58,265 72,272 82,262" fill="var(--ink-body)"/>
+        <path class="tentacle" style="--dur:3.8s; --delay:.6s; --a1:-3deg; --a2:11deg;" d="M198,188 C228,202 248,222 245,250 C243,266 228,273 218,262" fill="var(--ink-shade)"/>
+        <path class="tentacle" style="--dur:3.1s; --delay:.2s; --a1:-8deg; --a2:6deg;" d="M135,202 C122,232 118,258 128,280 C133,290 146,290 148,277" fill="var(--ink-shade)"/>
+        <path class="tentacle" style="--dur:3.5s; --delay:.5s; --a1:-9deg; --a2:5deg;" d="M165,202 C172,232 180,256 195,272 C202,280 214,277 213,265" fill="var(--ink-body)"/>
+        <path class="tentacle" style="--dur:3.3s; --delay:.35s; --a1:-5deg; --a2:9deg;" d="M110,196 C88,218 72,240 78,262 C81,274 95,278 102,268" fill="var(--ink-body)"/>
+      </g>
+
+      <!-- Body + head -->
+      <g id="body-group">
+        <ellipse cx="150" cy="150" rx="92" ry="85" fill="url(#bodyGrad)"/>
+        <!-- mantle bump -->
+        <ellipse cx="150" cy="95" rx="58" ry="42" fill="var(--ink-body)" opacity="0.6"/>
+
+        <!-- cheeks -->
+        <ellipse cx="95" cy="160" rx="20" ry="13" fill="url(#cheekGrad)"/>
+        <ellipse cx="205" cy="160" rx="20" ry="13" fill="url(#cheekGrad)"/>
+
+        <!-- eyebrows -->
+        <path class="eyebrow-l" id="brow-l" d="M88,118 Q105,106 122,116" stroke="var(--ink-shade)" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path class="eyebrow-r" id="brow-r" d="M178,116 Q195,106 212,118" stroke="var(--ink-shade)" stroke-width="5" fill="none" stroke-linecap="round"/>
+
+        <!-- eyes -->
+        <g class="blink">
+          <ellipse cx="108" cy="142" rx="22" ry="26" fill="white"/>
+          <ellipse cx="192" cy="142" rx="22" ry="26" fill="white"/>
+          <circle id="pupil-l" cx="112" cy="146" r="11" fill="#1c1c2e"/>
+          <circle id="pupil-r" cx="196" cy="146" r="11" fill="#1c1c2e"/>
+          <circle cx="108" cy="140" r="3.5" fill="white" opacity="0.9"/>
+          <circle cx="192" cy="140" r="3.5" fill="white" opacity="0.9"/>
+        </g>
+
+        <!-- mouth -->
+        <path id="mouth" d="M122,188 Q150,200 178,188" stroke="#3a1f50" stroke-width="5" fill="#3a1f50" stroke-linecap="round"/>
+
+        <!-- suction-cup freckles -->
+        <circle cx="70" cy="175" r="4" fill="var(--suction)" opacity="0.6"/>
+        <circle cx="230" cy="175" r="4" fill="var(--suction)" opacity="0.6"/>
+        <circle cx="150" cy="225" r="4" fill="var(--suction)" opacity="0.5"/>
+      </g>
+    </svg>
+  </div>
+
+  <div class="sandfloor"></div>
+
+  <div id="controls">
+    <div id="pitch-row">
+      <span>🎵</span>
+      <input type="range" id="pitchSlider" min="1.0" max="2.4" step="0.05" value="1.8">
+      <span>squeaky</span>
+    </div>
+    <button id="mic-btn" aria-label="Hold to talk to Inkwell">🎤</button>
+    <div id="hint">Tap once to talk. Tap again to stop &amp; hear Inkwell repeat it.</div>
+  </div>
+</div>
+
+<div id="unsupported">
+  Your browser doesn't support speech recognition (this needs Chrome, Edge, or Safari on a device with a microphone).
+  You can still tap Inkwell's body to make him react! 🐙
+</div>
+
+<script>
+(function () {
+  const micBtn = document.getElementById('mic-btn');
+  const hint = document.getElementById('hint');
+  const caption = document.getElementById('caption');
+  const pitchSlider = document.getElementById('pitchSlider');
+  const mouth = document.getElementById('mouth');
+  const browL = document.getElementById('brow-l');
+  const browR = document.getElementById('brow-r');
+  const pupilL = document.getElementById('pupil-l');
+  const pupilR = document.getElementById('pupil-r');
+  const octoStage = document.getElementById('octo-stage');
+  const bubblesWrap = document.getElementById('bubbles');
+  const unsupported = document.getElementById('unsupported');
+
+  // ---------- Ambient bubbles ----------
+  function spawnBubble() {
+    const b = document.createElement('div');
+    const size = 6 + Math.random() * 22;
+    b.className = 'bubble';
+    b.style.width = size + 'px';
+    b.style.height = size + 'px';
+    b.style.left = Math.random() * 100 + '%';
+    b.style.setProperty('--drift', (Math.random() * 60 - 30) + 'px');
+    const dur = 6 + Math.random() * 8;
+    b.style.animationDuration = dur + 's';
+    bubblesWrap.appendChild(b);
+    setTimeout(() => b.remove(), dur * 1000 + 200);
+  }
+  setInterval(spawnBubble, 700);
+  for (let i = 0; i < 6; i++) setTimeout(spawnBubble, i * 300);
+
+  // ---------- Eye tracking (gentle, cursor/touch follow) ----------
+  let eyeTarget = { x: 0, y: 0 };
+  function moveEyes(clientX, clientY) {
+    const rect = octoStage.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.42;
+    const dx = Math.max(-1, Math.min(1, (clientX - cx) / 220));
+    const dy = Math.max(-1, Math.min(1, (clientY - cy) / 220));
+    eyeTarget = { x: dx * 4, y: dy * 4 };
+    pupilL.setAttribute('cx', 112 + eyeTarget.x);
+    pupilL.setAttribute('cy', 146 + eyeTarget.y);
+    pupilR.setAttribute('cx', 196 + eyeTarget.x);
+    pupilR.setAttribute('cy', 146 + eyeTarget.y);
+  }
+  window.addEventListener('mousemove', (e) => moveEyes(e.clientX, e.clientY));
+  window.addEventListener('touchmove', (e) => {
+    if (e.touches[0]) moveEyes(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+
+  // ---------- Mouth talking animation ----------
+  const mouthShapes = {
+    closed: "M122,188 Q150,200 178,188",
+    small:  "M126,186 Q150,196 174,186 Q150,192 126,186",
+    open:   "M118,184 Q150,212 182,184 Q150,200 118,184",
+    smile:  "M120,186 Q150,202 180,186"
+  };
+  let talkInterval = null;
+  function startTalkingMouth() {
+    let toggle = 0;
+    talkInterval = setInterval(() => {
+      toggle = (toggle + 1) % 3;
+      mouth.setAttribute('d', toggle === 0 ? mouthShapes.open : toggle === 1 ? mouthShapes.small : mouthShapes.closed);
+    }, 130);
+  }
+  function stopTalkingMouth(toSmile) {
+    if (talkInterval) clearInterval(talkInterval);
+    talkInterval = null;
+    mouth.setAttribute('d', toSmile ? mouthShapes.smile : mouthShapes.closed);
+  }
+
+  function setExpression(mood) {
+    if (mood === 'listening') {
+      browL.setAttribute('d', 'M88,114 Q105,100 122,112');
+      browR.setAttribute('d', 'M178,112 Q195,100 212,114');
+    } else if (mood === 'happy') {
+      browL.setAttribute('d', 'M88,120 Q105,110 122,118');
+      browR.setAttribute('d', 'M178,118 Q195,110 212,120');
+    } else {
+      browL.setAttribute('d', 'M88,118 Q105,106 122,116');
+      browR.setAttribute('d', 'M178,116 Q195,106 212,118');
+    }
+  }
+
+  function wiggleStage() {
+    octoStage.style.transition = 'transform 0.18s ease';
+    octoStage.style.transform = 'scale(1.04) rotate(-1.5deg)';
+    setTimeout(() => { octoStage.style.transform = 'scale(1) rotate(0deg)'; }, 180);
+  }
+
+  // tap body to react playfully even without mic
+  document.getElementById('octopus').addEventListener('click', () => {
+    if (talkInterval) return;
+    wiggleStage();
+    setExpression('happy');
+    stopTalkingMouth(true);
+    setTimeout(() => setExpression('normal'), 900);
+  });
+
+  // ---------- Speech recognition + synthesis ----------
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const synth = window.speechSynthesis;
+
+  if (!SpeechRecognition) {
+    unsupported.style.display = 'flex';
+  }
+
+  let recognition = null;
+  let listening = false;
+  let finalTranscript = '';
+
+  function buildRecognition() {
+    const r = new SpeechRecognition();
+    r.lang = 'en-US';
+    r.interimResults = true;
+    r.continuous = true;
+
+    r.onresult = (event) => {
+      let interim = '';
+      finalTranscript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const t = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalTranscript += t;
+        else interim += t;
+      }
+      const shown = (finalTranscript + ' ' + interim).trim();
+      if (shown) {
+        caption.textContent = shown;
+        caption.classList.add('show');
+      }
+    };
+
+    r.onerror = (event) => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        hint.textContent = "Microphone access was blocked — allow it in your browser to talk to Inkwell.";
+      } else if (event.error === 'no-speech') {
+        hint.textContent = "Didn't catch that — tap and try again!";
+      }
+      stopListening(false);
+    };
+
+    r.onend = () => {
+      if (listening) {
+        // Some browsers auto-stop after silence; restart if user hasn't stopped manually
+        try { r.start(); } catch (e) { /* ignore */ }
+      }
+    };
+
+    return r;
+  }
+
+  function startListening() {
+    if (!SpeechRecognition) return;
+    finalTranscript = '';
+    caption.textContent = '';
+    caption.classList.remove('show');
+    recognition = buildRecognition();
+    listening = true;
+    try { recognition.start(); } catch (e) { /* already started */ }
+    micBtn.classList.add('recording');
+    micBtn.textContent = '⏹️';
+    hint.textContent = "I'm listening... tap again when you're done!";
+    setExpression('listening');
+    startTalkingMouth();
+  }
+
+  function stopListening(shouldSpeak) {
+    listening = false;
+    if (recognition) {
+      try { recognition.stop(); } catch (e) {}
+    }
+    micBtn.classList.remove('recording');
+    micBtn.textContent = '🎤';
+    stopTalkingMouth(false);
+    setExpression('normal');
+
+    if (shouldSpeak && finalTranscript.trim()) {
+      speakBack(finalTranscript.trim());
+    } else if (shouldSpeak) {
+      hint.textContent = "I didn't hear anything — tap and try again!";
+    }
+  }
+
+  function speakBack(text) {
+    if (!synth) return;
+    synth.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.pitch = parseFloat(pitchSlider.value);
+    utter.rate = 1.05;
+    utter.volume = 1;
+
+    const voices = synth.getVoices();
+    const preferred = voices.find(v => /en/i.test(v.lang)) || voices[0];
+    if (preferred) utter.voice = preferred;
+
+    hint.textContent = "Here it comes! 🐙";
+    setExpression('happy');
+    utter.onstart = () => { startTalkingMouth(); };
+    utter.onend = () => {
+      stopTalkingMouth(true);
+      hint.textContent = "Tap once to talk. Tap again to stop & hear Inkwell repeat it.";
+      setTimeout(() => { setExpression('normal'); caption.classList.remove('show'); }, 1200);
+    };
+    synth.speak(utter);
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (!SpeechRecognition) {
+      wiggleStage();
+      return;
+    }
+    if (synth && synth.speaking) synth.cancel();
+    if (!listening) {
+      startListening();
+    } else {
+      stopListening(true);
+    }
+    wiggleStage();
+  });
+
+  // Pre-warm voices list (Chrome loads async)
+  if (synth) {
+    synth.getVoices();
+    synth.onvoiceschanged = () => synth.getVoices();
+  }
+})();
+</script>
+
+</body>
+</html>
